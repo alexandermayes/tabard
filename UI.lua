@@ -99,7 +99,9 @@ local memberSearch, memberFilter = "", "all"
 -- A class and/or level range on top of the member filter, set from the Overview's class and level bars:
 -- { class = "MAGE", lo = 41, hi = 50 }; nil = no extra limit. Picking a filter from the menu clears it.
 local memberScope = nil
-local memberState = { sort = "name", desc = false }   -- member list sort
+-- Member list sort: up to three columns in order (GL:SortClick). `held` is the sort to go back to while a
+-- class or level shortcut from the Overview has put its own in place.
+local memberState = { keys = { { key = "name", desc = false } } }
 local overviewClass = nil   -- the class picked on the Overview's class bars; the Levels panel shows only that class
 local formerSearch = ""
 local exportWhat = "members"
@@ -1065,14 +1067,21 @@ local function createTable(parent, columns, state, fillCell, onClick, onEnter)
         header.arrow:SetSize(10, 10)
         header.arrow:SetPoint("LEFT", header.text, "RIGHT", 2, 0)
         header.arrow:Hide()
+        -- 1, 2 or 3 beside the arrow: this column's place in the sort, shown when more than one column sorts.
+        header.order = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        header.order:SetPoint("LEFT", header.arrow, "RIGHT", -1, 0)
+        header.order:SetTextColor(0.62, 0.62, 0.62)
+        header.order:Hide()
         if not column.icon then
             header:SetHighlightTexture(SOLID)
             local highlight = header:GetHighlightTexture()
             if highlight then highlight:SetVertexColor(1, 1, 1, 0.06) end
             header:SetScript("OnClick", function()
-                if state.sort == column.key then state.desc = not state.desc else state.sort, state.desc = column.key, false end
+                GL:SortClick(state.keys, column.key, IsShiftKeyDown and IsShiftKeyDown())
+                if state.onChange then state.onChange() end
                 GL:RefreshWindow()
             end)
+            explain(header, "Click to sort by this column. Shift-click to add it as a second or third sort.")
         end
         headers[column.key] = header
         x = x + column.width
@@ -1124,26 +1133,26 @@ local function createTable(parent, columns, state, fillCell, onClick, onEnter)
     function list.UpdateHeaders()
         for _, column in ipairs(columns) do
             local header = headers[column.key]
-            local active = state.sort == column.key
+            local place, entry
+            for i, sortKey in ipairs(state.keys) do if sortKey.key == column.key then place, entry = i, sortKey end end
+            local active = place ~= nil
             header.text:SetTextColor(active and 1 or 1, active and 1 or 0.82, active and 1 or 0)
             if active then
                 header.arrow:Show()
-                if header.arrow.SetRotation then header.arrow:SetRotation(state.desc and -math.pi / 2 or math.pi / 2) end
+                if header.arrow.SetRotation then header.arrow:SetRotation(entry.desc and -math.pi / 2 or math.pi / 2) end
             else
                 header.arrow:Hide()
+            end
+            if active and #state.keys > 1 then
+                header.order:SetText(tostring(place))
+                header.order:Show()
+            else
+                header.order:Hide()
             end
         end
     end
     function list.Sort(rows, valueOf)
-        local key = state.sort
-        table.sort(rows, function(a, b)
-            local x, y = valueOf(a, key), valueOf(b, key)
-            if type(x) ~= type(y) then x, y = tostring(x or ""), tostring(y or "") end
-            if type(x) == "string" then x, y = string.lower(x), string.lower(y) end
-            if x == y then return string.lower(a.member.name) < string.lower(b.member.name) end
-            if state.desc then return x > y end
-            return x < y
-        end)
+        GL:SortRows(rows, state.keys, valueOf)
     end
     return list
 end
@@ -1378,19 +1387,27 @@ local MEMBER_FILTER_LABELS = { all = "Everyone", online = "Online now", inactive
     ungrouped = "No main or alt set", nodate = "Missing a join date", noted = "Has a Tabard note", banned = "On the ban list",
     trial = "In the trial rank", loa = "On leave", altproblem = "Alt groups with a problem", new = "New this week" }
 
+-- Drops the class and level limit, and with it the sort the shortcut put in place.
+local function leaveScope()
+    memberScope = nil
+    if memberState.held then memberState.keys, memberState.held = memberState.held, nil end
+end
+
 local function goMembers(filter)
     memberFilter = filter or "all"
-    memberScope = nil
+    leaveScope()
     memberSearch = ""
     if pages.members and pages.members.search then pages.members.search:SetText("") end
     showPage("members")
 end
 
 -- Opens the member list limited to a class and/or level range, highest level first.
--- scope = { class = "MAGE", lo = 41, hi = 50 } (each part optional).
+-- scope = { class = "MAGE", lo = 41, hi = 50 } (each part optional). The sort you had comes back when the
+-- limit goes (leaveScope), unless you click a header meanwhile; it is not saved.
 local function goMembersScope(scope)
     memberFilter, memberScope, memberSearch = "all", scope, ""
-    memberState.sort, memberState.desc = "level", true
+    memberState.held = memberState.held or memberState.keys
+    memberState.keys = { { key = "level", desc = true } }
     if pages.members and pages.members.search then pages.members.search:SetText("") end
     showPage("members")
 end
@@ -1617,12 +1634,12 @@ local MEMBER_COLUMNS = {
     { key = "icon", label = "", width = 22, icon = true },
     { key = "name", label = "Name", width = 140 },
     { key = "nick", label = "Nickname", width = 72 },
-    { key = "level", label = "Level", width = 44 },
+    { key = "level", label = "Level", width = 50 },
     { key = "rank", label = "Rank", width = 90 },
     { key = "main", label = "Main", width = 96 },
-    { key = "joined", label = "Joined", width = 88 },
-    { key = "lastOnline", label = "Last online", width = 92 },
-    { key = "raids", label = "Raids", width = 44 },
+    { key = "joined", label = "Joined", width = 82 },
+    { key = "lastOnline", label = "Last online", width = 86 },
+    { key = "raids", label = "Raids", width = 50 },
     { key = "note", label = "Note", width = 56 },
 }
 
@@ -1711,7 +1728,7 @@ local function buildMembersPage()
     page.search = createSearchBox(page, function(text) memberSearch = text GL:RefreshWindow() end)
     page.search:SetPoint("TOPLEFT", page, "TOPLEFT", 72, -7)
 
-    local function choose(value) return function() memberFilter = value memberScope = nil GL:RefreshWindow() end end
+    local function choose(value) return function() memberFilter = value leaveScope() GL:RefreshWindow() end end
     local function chosen(value) return function() return memberScope == nil and memberFilter == value end end
     page.filter = createFilter(page, "Everyone", {
         { text = "Everyone", isChecked = chosen("all"), toggle = choose("all") },
@@ -1751,6 +1768,29 @@ local function buildMembersPage()
     page.massMain:SetPoint("RIGHT", page.count, "LEFT", -10, 0)
     page.massMain:Hide()
     explain(page.massMain, "Everyone in this list becomes a main of their own group, in one go. Use it when most of them are one-character members; link the real alts from their cards afterwards.")
+
+    -- The sort is kept between sessions (settings.memberSort): read here, written on every header click.
+    local saved = GL.settings and GL.settings.memberSort
+    if type(saved) == "table" then
+        local sortable, keys = {}, {}
+        for _, column in ipairs(MEMBER_COLUMNS) do if not column.icon then sortable[column.key] = true end end
+        for _, entry in ipairs(saved) do
+            if #keys < GL.MAX_SORT_KEYS and type(entry) == "table" and sortable[entry.key] then
+                sortable[entry.key] = nil   -- each column once
+                keys[#keys + 1] = { key = entry.key, desc = entry.desc == true }
+            end
+        end
+        if #keys > 0 then
+            if memberState.held then memberState.held = keys else memberState.keys = keys end
+        end
+    end
+    memberState.onChange = function()
+        memberState.held = nil   -- a header clicked under a class or level shortcut is the sort now
+        if not GL.settings then return end
+        local keys = {}
+        for i, entry in ipairs(memberState.keys) do keys[i] = { key = entry.key, desc = entry.desc } end
+        GL.settings.memberSort = keys
+    end
 
     page.table = createTable(page.body, MEMBER_COLUMNS, memberState,
         function(key, data)
@@ -1826,12 +1866,12 @@ local function buildMembersPage()
 end
 
 -- Former members page --------------------------------------------------------------------------------------
-local formerState = { sort = "left", desc = true }
+local formerState = { keys = { { key = "left", desc = true } } }
 local FORMER_COLUMNS = {
     { key = "icon", label = "", width = 22, icon = true },
     { key = "name", label = "Name", width = 160 },
-    { key = "level", label = "Level", width = 44 },
-    { key = "rank", label = "Last rank", width = 110 },
+    { key = "level", label = "Level", width = 50 },
+    { key = "rank", label = "Last rank", width = 104 },
     { key = "joined", label = "Joined", width = 100 },
     { key = "left", label = "Left", width = 100 },
     { key = "how", label = "How", width = 150 },
@@ -1884,7 +1924,7 @@ local function buildFormerPage()
 end
 
 -- Bans page ---------------------------------------------------------------------------------------------------
-local banState = { sort = "t", desc = true }
+local banState = { keys = { { key = "t", desc = true } } }
 local BAN_COLUMNS = {
     { key = "icon", label = "", width = 22, icon = true },
     { key = "name", label = "Name", width = 160 },

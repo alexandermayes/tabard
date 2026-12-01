@@ -4,7 +4,52 @@
 
 local ADDON_NAME, GL = ...
 
--- Recommendations -----------------------------------------------------------------------------------------
+-- Column sorting ------------------------------------------------------------------------------------------
+-- A list's sort is an ordered set of up to three columns: keys = { { key = "rank", desc = false }, ... }.
+-- The first one sorts the list, the next breaks its ties, and so on; the name breaks whatever is left.
+GL.MAX_SORT_KEYS = 3
+
+-- A click on a column header, changing `keys` in place. A plain click sorts by that column alone, and flips
+-- its direction when it already was the only one. add = true (shift-click) adds the column as the next level,
+-- or flips its direction when it is already in the sort; a column added past the limit replaces the last.
+function GL:SortClick(keys, key, add)
+    local at
+    for i, entry in ipairs(keys) do if entry.key == key then at = i end end
+    if add then
+        if at then
+            keys[at].desc = not keys[at].desc
+        else
+            if #keys >= GL.MAX_SORT_KEYS then keys[#keys] = nil end
+            keys[#keys + 1] = { key = key, desc = false }
+        end
+        return keys
+    end
+    local desc = false
+    if at then desc = keys[at].desc end
+    if at == 1 and #keys == 1 then desc = not desc end
+    for i = #keys, 1, -1 do keys[i] = nil end
+    keys[1] = { key = key, desc = desc }
+    return keys
+end
+
+-- Sorts rows ({ member = { name = ... }, ... }) in place by `keys`. valueOf(row, key) gives the value to
+-- compare; text is compared without case, and a missing value sorts as the empty text.
+function GL:SortRows(rows, keys, valueOf)
+    table.sort(rows, function(a, b)
+        for _, entry in ipairs(keys) do
+            local x, y = valueOf(a, entry.key), valueOf(b, entry.key)
+            if type(x) ~= type(y) then x, y = tostring(x or ""), tostring(y or "") end
+            if type(x) == "string" then x, y = string.lower(x), string.lower(y) end
+            if x ~= y then
+                if entry.desc then return x > y end
+                return x < y
+            end
+        end
+        return string.lower(a.member.name) < string.lower(b.member.name)
+    end)
+end
+
+-- Recommendations-----------------------------------------------------------------------------------------
 -- The rank index that counts as the newcomer rank: the one from settings, else the highest index seen.
 function GL:NewcomerRank(guild)
     local setting = self.settings.promoteFromRank
