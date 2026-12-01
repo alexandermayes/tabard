@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.18
+
+Asked for by Lithimis on CurseForge. Thank you.
+
+- The Members, Former and Bans lists sort by up to three columns. Click a header to sort by it as before; shift-click another to add it as the second sort, and one more as the third. Shift-click a column that is already in the sort to flip its direction. So rank, then highest level, then name is: click Rank, shift-click Level twice. Names break whatever ties are left. With more than one column in the sort, each shows 1, 2 or 3 beside its arrow.
+- The Members list remembers its sort between sessions. Opening it from a class or level bar on the Overview still lists the highest levels first, and your own sort comes back when you pick another filter.
+- The column headers have a tooltip that says how sorting works.
+- Level and Raids are a little wider, Joined and Last online a little narrower, to make room for the number.
+
 ## 1.2.17
 
 - The login card is taller. Level-ups take up to three lines, four names on each, so it names twelve before "and N more" (it named four and the line was cut short). It shows up to 14 lines before "and N more in the log" (8 before), and the lines have a little more room. A quiet login still gets a short card.
