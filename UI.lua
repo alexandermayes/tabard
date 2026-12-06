@@ -4405,6 +4405,13 @@ local MENU_NAMES = { "COMMUNITIES_GUILD_MEMBER", "GUILD", "GUILD_OFFLINE", "PLAY
 
 local function menuMemberFor(contextData)
     if type(contextData) ~= "table" then return nil end
+    -- The TARGET and FOCUS menus also open for NPCs and pets. Menus opened from chat, the roster or a friends
+    -- list carry no unit and are always about a player.
+    local unit = contextData.unit
+    if GL:IsUsable(unit) and type(unit) == "string" and UnitIsPlayer then
+        local isPlayer = UnitIsPlayer(unit)
+        if GL:IsUsable(isPlayer) and not isPlayer then return nil end
+    end
     local name = contextData.name
     if not GL:IsUsable(name) or type(name) ~= "string" or name == "" then return nil end
     -- Units come as name and surname ("Zev", "Zev"); the roster passes the whole name ("Zev Zev").

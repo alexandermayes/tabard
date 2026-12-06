@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.19
+
+Reported by Check Myspeed. Thank you.
+
+- Fix: right-clicking a targeted or focused NPC offered "Invite to guild". Tabard's menu entries now only appear for players.
+
 ## 1.2.18
 
 Asked for by Lithimis on CurseForge. Thank you.
